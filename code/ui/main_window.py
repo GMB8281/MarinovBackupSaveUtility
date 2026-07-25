@@ -108,7 +108,8 @@ class MainWindow(QMainWindow):
             self.config,
             self.on_backup_game,
             self.show_add_game_screen,
-            self.on_backup_all
+            self.on_backup_all,
+            self.on_delete_game
         )
 
         self.add_game_screen = AddGameScreen(
@@ -357,6 +358,22 @@ class MainWindow(QMainWindow):
                 lambda: self._change(self.add_game_screen)
             )
 
+    def on_delete_game(self, game):
+        def do_remove():
+            self.config.remove_game(game)
+            self.show_backup_screen()
+
+        def do_cancel():
+            self.show_backup_screen()
+
+        self.confirm_screen.setup(
+            "Remover jogo",
+            f"Remover \"{game.get('name', '')}\" da lista de backup?\n\nNenhum arquivo será apagado.",
+            do_remove,
+            do_cancel
+        )
+        self._change(self.confirm_screen)
+
     def on_add_path_ok(self, path):
         if self.pending_path_mode == "destination":
             if not self.config.add_destination(path):
@@ -500,7 +517,12 @@ class MainWindow(QMainWindow):
                     current.ok_clicked()
                 return
 
+        # MessageScreen e ConfirmScreen resolvem o próprio B/Esc.
         if current == self.message_screen:
+            super().keyPressEvent(event)
+            return
+
+        if current == self.confirm_screen:
             super().keyPressEvent(event)
             return
 
@@ -535,10 +557,6 @@ class MainWindow(QMainWindow):
 
             if current == self.restore_dates_screen:
                 self.show_restore_screen()
-                return
-
-            if current == self.confirm_screen:
-                self.on_customize_no()
                 return
 
             if current == self.restore_custom_screen:

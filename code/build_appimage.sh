@@ -25,7 +25,7 @@ set -e
 
 APP_ID="com.marinov.backupsaveutility"
 APP_NAME="MarinovBackupSaveUtility"
-APP_VERSION="1.0.0"
+APP_VERSION="1.1.0"
 APPDIR="$(pwd)/AppDir"
 APP_BASE="$APPDIR/usr/share/${APP_ID}"
 

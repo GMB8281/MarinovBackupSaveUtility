@@ -120,6 +120,34 @@ class AppConfig:
         self.save()
         return True
 
+    def remove_game(self, game):
+        """
+        Remove um jogo da lista de backup.
+
+        IMPORTANTE: isso remove apenas o cadastro do aplicativo.
+        Nenhum arquivo do disco é apagado.
+        """
+        if isinstance(game, dict):
+            path = game.get("path")
+        else:
+            path = str(game)
+
+        if not path:
+            return False
+
+        before = len(self.data["games"])
+
+        self.data["games"] = [
+            g for g in self.data["games"]
+            if g.get("path") != path
+        ]
+
+        if len(self.data["games"]) != before:
+            self.save()
+            return True
+
+        return False
+
     def _add_path(self, key, path):
         path = os.path.abspath(os.path.expanduser(str(path or "")))
 

@@ -78,6 +78,20 @@ def apply_style(app: QApplication):
             background: transparent;
         }
 
+        /* Texto das linhas de jogo (widget interno da tela de Backup) */
+        #gameRowName {
+            font-size: 21px;
+            font-weight: 600;
+            color: #ffffff;
+            background: transparent;
+        }
+
+        #gameRowPath {
+            font-size: 15px;
+            color: #a9c3e8;
+            background: transparent;
+        }
+
         /* ---------------------------- listas ---------------------------- */
 
         QListWidget {
@@ -171,6 +185,24 @@ def apply_style(app: QApplication):
         QPushButton#kbSide {
             font-size: 21px;
             font-weight: 600;
+        }
+
+        /* Botão de excluir (canto direito das linhas de jogo) */
+        QPushButton#deleteBtn {
+            background: rgba(232, 72, 79, 0.12);
+            border: 2px solid rgba(255, 110, 120, 0.40);
+            border-radius: 10px;
+            padding: 0px;
+        }
+
+        QPushButton#deleteBtn:focus {
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 #e8484f, stop:1 #b62d3c);
+            border: 2px solid #ffffff;
+        }
+
+        QPushButton#deleteBtn:pressed {
+            background: #a02534;
         }
 
         /* --------------------- teclado (overlay PS4) -------------------- */

@@ -6,12 +6,15 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressBar,
+    QListWidgetItem,
 )
-from PyQt6.QtCore import Qt, QEvent
+from PyQt6.QtCore import Qt, QEvent, QSize
+from PyQt6.QtGui import QIcon
 
 from .widgets import TileGridWidget, GameListWidget, Button, find_button_in_direction
 from .workers import BackupThread, RestoreThread
 
+from utils.icons import icon_path
 from utils.paths import is_under_mnt, format_timestamp
 
 
@@ -89,33 +92,88 @@ class MainScreen(BaseScreen):
             self.grid.setCurrentRow(0)
 
 
+class GameRowWidget(QWidget):
+    """
+    Linha de jogo na tela de Backup.
+
+    Ícone + nome/caminho à esquerda e um botão de excluir (ic_delete)
+    à direita, alcançável com a seta para a direita.
+    """
+
+    def __init__(self, game, on_delete, parent=None):
+        super().__init__(parent)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 10, 12, 10)
+        layout.setSpacing(16)
+
+        icon_label = QLabel()
+        icon_label.setPixmap(QIcon(str(icon_path("ic_game"))).pixmap(QSize(64, 64)))
+        icon_label.setFixedSize(64, 64)
+        icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+        name_label = QLabel(game.get("name", ""))
+        name_label.setObjectName("gameRowName")
+        name_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+        path_label = QLabel(game.get("path", ""))
+        path_label.setObjectName("gameRowPath")
+        path_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+        text_box = QVBoxLayout()
+        text_box.setSpacing(2)
+        text_box.addWidget(name_label)
+        text_box.addWidget(path_label)
+
+        self.delete_btn = Button("")
+        self.delete_btn.setObjectName("deleteBtn")
+        self.delete_btn.setIcon(QIcon(str(icon_path("ic_delete"))))
+        self.delete_btn.setIconSize(QSize(32, 32))
+        self.delete_btn.setFixedSize(56, 56)
+        self.delete_btn.setToolTip("Remover jogo")
+        self.delete_btn.clicked.connect(lambda: on_delete(game))
+
+        layout.addWidget(icon_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(text_box, 1)
+        layout.addWidget(self.delete_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+
+
 class BackupScreen(BaseScreen):
-    def __init__(self, config, on_game, on_add_game, on_backup_all):
+    def __init__(self, config, on_game, on_add_game, on_backup_all, on_delete_game):
         super().__init__("Backup")
 
         self.config = config
         self.on_game = on_game
         self.on_add_game = on_add_game
         self.on_backup_all = on_backup_all
+        self.on_delete_game = on_delete_game
 
         self.list = GameListWidget()
         self.list.itemActivated.connect(self._on_item)
         self.list.itemClicked.connect(self._on_item)
+        self.list.installEventFilter(self)
 
         self.root_layout.addWidget(self.list)
 
     def _populate(self):
         self.list.clear()
 
+        # Linhas de jogo: widget customizado com botão de excluir.
+        #
+        # A altura precisa cobrir o conteúdo da GameRowWidget (ícone de
+        # 64px + margens verticais de 10px = 84px) MAIS o espaço que o
+        # QSS de #gameList::item consome ao redor do item widget
+        # (margin 4px + border 2px + padding 12px, nos dois lados = 36px).
+        # Sem essa folga, o ícone e o botão de excluir ficam cortados.
         for game in self.config.games:
-            text = f"{game.get('name', '')}\n{game.get('path', '')}"
-            self.list.add_entry(
-                text,
-                "ic_game",
-                {"action": "game", "game": game},
-                120
-            )
+            item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, {"action": "game", "game": game})
+            item.setSizeHint(QSize(0, 128))
+            self.list.addItem(item)
+            self.list.setItemWidget(item, GameRowWidget(game, self.on_delete_game))
 
+        # Itens padrão (sem botão de excluir).
         self.list.add_entry(
             "Adicionar jogo",
             "ic_add",
@@ -151,6 +209,78 @@ class BackupScreen(BaseScreen):
 
         if self.list.count() > 0:
             self.list.setCurrentRow(0)
+
+    # ------------------------------------------------------------------ #
+    # Navegação: lista <-> botão de excluir                              #
+    # ------------------------------------------------------------------ #
+
+    def _delete_pairs(self):
+        """Lista de (índice_da_linha, botão_de_excluir) das linhas de jogo."""
+        pairs = []
+
+        for i in range(self.list.count()):
+            w = self.list.itemWidget(self.list.item(i))
+
+            if w is not None and hasattr(w, "delete_btn"):
+                pairs.append((i, w.delete_btn))
+
+        return pairs
+
+    def eventFilter(self, obj, event):
+        if obj == self.list and event.type() == QEvent.Type.KeyPress:
+            # Seta para direita numa linha de jogo foca o botão de excluir.
+            if event.key() == Qt.Key.Key_Right:
+                item = self.list.currentItem()
+                widget = self.list.itemWidget(item) if item is not None else None
+
+                if widget is not None and hasattr(widget, "delete_btn"):
+                    widget.delete_btn.setFocus()
+                    return True
+
+        return super().eventFilter(obj, event)
+
+    def handle_button_arrow(self, button, key):
+        # Setas num botão de excluir:
+        # - Esquerda: volta para a lista.
+        # - Cima/Baixo: pula para o botão de excluir da linha vizinha.
+        # - Direita: não há para onde ir (consome sem fazer nada).
+        if key == Qt.Key.Key_Left:
+            self.list.setFocus()
+            return True
+
+        if key in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            pairs = self._delete_pairs()
+            positions = [i for i, (_, btn) in enumerate(pairs) if btn is button]
+
+            if positions:
+                pos = positions[0]
+
+                if key == Qt.Key.Key_Up:
+                    target_pos = max(0, pos - 1)
+                else:
+                    target_pos = min(len(pairs) - 1, pos + 1)
+
+                row_index, target_btn = pairs[target_pos]
+
+                if target_btn is not button:
+                    # Mantém o destaque da linha sincronizado com o botão.
+                    self.list.setCurrentRow(row_index)
+                    target_btn.setFocus()
+
+            return True
+
+        return True
+
+    def keyPressEvent(self, event):
+        # B/Esc num botão de excluir volta para a lista. Só sai da tela
+        # na segunda pressionada, com a lista focada.
+        if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Backspace):
+            if isinstance(self.focusWidget(), Button):
+                self.list.setFocus()
+                event.accept()
+                return
+
+        super().keyPressEvent(event)
 
 
 class AddGameScreen(BaseScreen):
@@ -926,6 +1056,16 @@ class ConfirmScreen(BaseScreen):
     def _no(self):
         if self.on_no is not None:
             self.on_no()
+
+    def keyPressEvent(self, event):
+        # B/Esc confirma o "Não" (ação segura), independente do fluxo
+        # que abriu esta tela (restauração, remoção de jogo, etc.).
+        if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Backspace):
+            self._no()
+            event.accept()
+            return
+
+        super().keyPressEvent(event)
 
 
 class RestoreCustomScreen(BaseScreen):

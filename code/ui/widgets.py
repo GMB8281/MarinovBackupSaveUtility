@@ -153,7 +153,19 @@ class GameListWidget(ActivatableListWidget):
         self.setIconSize(QSize(72, 72))
         self.setSpacing(8)
         self.setWordWrap(True)
-        self.setUniformItemSizes(True)
+
+        # IMPORTANTE: NÃO usar setUniformItemSizes(True) aqui.
+        #
+        # Essa lista mistura linhas de alturas diferentes (ex.: na tela
+        # de Backup, as linhas de jogo usam um item widget customizado
+        # com ícone + botão de excluir e precisam de mais altura do que
+        # as linhas de texto simples "Adicionar jogo" / "Backup de todos
+        # os jogos"). Com uniformItemSizes ativado, o Qt ignora o
+        # sizeHint definido individualmente em cada item e força TODAS
+        # as linhas a usarem uma única altura — por isso o ícone e o
+        # botão de excluir ficavam cortados mesmo aumentando o sizeHint
+        # da linha de jogo.
+        self.setUniformItemSizes(False)
 
         self.setSelectionMode(QListView.SelectionMode.SingleSelection)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
